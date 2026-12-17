@@ -51,6 +51,11 @@ else
         curl -fsSL "$BASE_URL/$f?h=$TAG" -o "$WORK/rkisp1/$f" || \
             die "Failed to fetch $f for $TAG (set RKISP1_SRC=/path/to/rkisp1 or LINUX_TAG=vX.Y.Z)"
     done
+    # Fetch the separate CSI header when the selected sources include it.
+    if grep -q '"rkisp1-csi.h"' "$WORK/rkisp1/"*.c "$WORK/rkisp1/"*.h; then
+        curl -fsSL "$BASE_URL/rkisp1-csi.h?h=$TAG" -o "$WORK/rkisp1/rkisp1-csi.h" || \
+            die "Failed to fetch rkisp1-csi.h for $TAG"
+    fi
 fi
 patch -d "$WORK/rkisp1" -p1 < "$SCRIPT_DIR/rkisp1.patch"
 make "${MAKE_ARGS[@]}" M="$WORK/rkisp1" modules
