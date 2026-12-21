@@ -12,6 +12,23 @@ $(TARGET): $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDFLAGS)
 
 clean:
-	rm -f $(TARGET)
+	rm -f $(TARGET) bin/rawcam-rk bin/test-rk3576
 
 .PHONY: all clean
+
+# Fixed J6/J7/J8 graph on MYIR RK3576, kernel #8. Separate from the legacy daemon.
+RK_SRC := src/rk3576
+RK_CORE := $(RK_SRC)/capture.c $(RK_SRC)/sensor.c $(RK_SRC)/raw.c src/i2c_ctrl.c
+RK_FLAGS := -O3 -std=gnu11 -Wall -Wextra -pthread -I$(RK_SRC) -Isrc
+rk3576: bin/rawcam-rk
+
+bin/rawcam-rk: $(RK_CORE) $(RK_SRC)/main.c $(RK_SRC)/camera.h src/i2c_ctrl.h
+	@mkdir -p bin
+	$(CC) $(RK_FLAGS) -o $@ $(RK_CORE) $(RK_SRC)/main.c -lm
+
+test-rk3576: $(RK_CORE) tests/rk3576.c $(RK_SRC)/camera.h src/i2c_ctrl.h
+	@mkdir -p bin
+	$(CC) $(RK_FLAGS) -o bin/test-rk3576 $(RK_CORE) tests/rk3576.c -lm
+	./bin/test-rk3576
+
+.PHONY: rk3576 test-rk3576
