@@ -1,6 +1,6 @@
-# rpi-rawcam
+# rawcam
 
-rpi-rawcam 是一套支持桌面客户端（C/S）和 Web 浏览器免客户端访问（B/S）的 MIPI RAW 相机采集软件。服务端 `rawcamd` 跑在单板机上，负责采集图像、硬件编码预览和控制相机；既可以通过 Linux 桌面端或命令行连接控制，也可以通过板上的轻量 Web 网关直接用浏览器看实时压缩流、调曝光与增益，并抓拍保存 10/12-bit 无损原图。
+rawcam 是一套支持桌面客户端（C/S）和 Web 浏览器免客户端访问（B/S）的 MIPI RAW 相机采集软件。服务端 `rawcamd` 跑在单板机上，负责采集图像、硬件编码预览和控制相机；既可以通过 Linux 桌面端或命令行连接控制，也可以通过板上的轻量 Web 网关直接用浏览器看实时压缩流、调曝光与增益，并抓拍保存 10/12-bit 无损原图。
 
 ## 亮点
 
@@ -63,8 +63,8 @@ uv run rawcam -H rpi5tim.local stream --rawc -n 10 > frames.rawc
 ROCK Pi 4C 的相机排线接 Micro-HDMI 和耳机口旁边的 **J8203**。接好后用板上的普通账号运行：
 
 ```bash
-git clone --recurse-submodules https://github.com/chopin1998/rpi-rawcam.git ~/rpi-rawcam
-cd ~/rpi-rawcam
+git clone --recurse-submodules https://github.com/chopin1998/rawcam.git ~/rawcam
+cd ~/rawcam
 ./deploy.sh
 ```
 
@@ -122,7 +122,7 @@ rawcam -H rockpi-4c.local stream | ffplay -f mjpeg -i pipe:0
 在板上（或任意可访问板子的机器上）进入 `web` 目录启动轻量 HTTP/WebSocket 网关：
 
 ```bash
-cd ~/rpi-rawcam/web
+cd ~/rawcam/web
 uv sync
 uv run rawcam-web --port 8080            # 跑在板上默认连 127.0.0.1
 # uv run rawcam-web --cam-host 192.168.110.40 --port 8080  # 也可远程代理
