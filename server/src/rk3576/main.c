@@ -1,6 +1,11 @@
+#include "feed.h"
+#include "recorder.h"
+#include "view.h"
 #include "camera.h"
+#include "preview.h"
 #include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +36,11 @@ static void status(int i)
         printf("{\"camera\":\"%s\",\"ok\":true,\"state\":\"stopped\"}\n", s->id);
         return;
     }
-    if (unavailable[i]) { result(s, unavailable[i]); return; }
+    if (unavailable[i]) {
+        printf("{\"camera\":\"%s\",\"model\":\"%s\",\"ok\":false,\"error\":\"%s\"}\n",
+               s->id, s->model, strerror(unavailable[i]));
+        return;
+    }
     Stats st = camera_stats(c);
     int exp, gain;
     double unit;
@@ -42,7 +51,10 @@ static void status(int i)
            s->id, s->model, c->video, c->subdev, st.failure ? "false" : "true",
            st.failure ? strerror(st.failure) : "", st.frames, st.fps, st.gaps, st.errors,
            st.last.seq, (unsigned long long)st.last.timestamp_ns);
-    if (s->bus) printf("\"target_fps\":%d,", VEYE_TARGET_FPS);
+    if (s->bus) {
+        printf("\"target_fps\":%d,\"effective_fps\":%d,", VEYE_TARGET_FPS, c->effective_fps);
+        if (c->requested_us) printf("\"target_exposure_us\":%d,", c->requested_us);
+    }
     if (rc)
         printf("\"readback_error\":\"%s\"}\n", strerror(rc));
     else
@@ -103,18 +115,56 @@ static void snap(int first, int end)
     }
 }
 
+static void start_at(int i, int us)
+{
+    unavailable[i] = camera_start(&cameras[i], &slots[i], us);
+    if (unavailable[i]) camera_stop(&cameras[i]);
+}
+
 static void start(int i)
 {
-    unavailable[i] = camera_start(&cameras[i], &slots[i]);
-    if (unavailable[i]) camera_stop(&cameras[i]);
+    start_at(i, 0);
+}
+
+static int set_veye_exposure(int i, double value, int *code)
+{
+    if (value < 1 || value > 500000) return ERANGE;
+    int us = (int)lround(value);
+    Camera *c = &cameras[i];
+    if (veye_rate(us) == c->effective_fps) {
+        int rc = sensor_set(c, true, us, code);
+        if (!rc) c->requested_us = us;
+        return rc;
+    }
+    // Serial command loop. Only the selected camera is stopped.
+    int old = c->requested_us;
+    camera_stop(c);
+    start_at(i, us);
+    int rc = unavailable[i];
+    if (rc) start_at(i, old);
+    else *code = us;
+    return rc;
 }
 
 static void command(char *line)
 {
-    char op[16], id[8], number[48], extra;
-    int n = sscanf(line, "%15s %7s %47s %c", op, id, number, &extra);
+    char op[16], id[48], number[48], extra;
+    int n = sscanf(line, "%15s %47s %47s %c", op, id, number, &extra);
     if (n == 1 && !strcmp(op,"quit")) { exiting = 1; return; }
     if (n < 2) goto bad;
+    if (!strcmp(op, "record")) {
+        record_command(line, cameras, unavailable);
+        return;
+    }
+    if (recording() && strcmp(op,"status") && strcmp(op,"display") &&
+        strcmp(op,"exposure") && strcmp(op,"gain")) {
+        puts("{\"ok\":false,\"error\":\"recording in progress\"}");
+        return;
+    }
+    if (n == 3 && !strcmp(op,"display")) {
+        preview_command(id, number);
+        return;
+    }
     int i = 0, end = SLOT_COUNT;
     if (strcmp(id,"all")) {
         while (i < SLOT_COUNT && strcmp(slots[i].id,id)) ++i;
@@ -123,6 +173,9 @@ static void command(char *line)
     }
     if (n == 2 && !strcmp(op,"status")) {
         for (; i<end; ++i) status(i);
+    } else if (end-i == 1 && ((n == 2 && !strcmp(op,"raw")) || (n == 3 && !strcmp(op,"view")))) {
+        if (unavailable[i]) result(slots+i,unavailable[i]);
+        else viewer_frame(cameras+i,slots+i,n==3 ? number : NULL);
     } else if (n == 2 && !strcmp(op,"snap")) {
         snap(i,end);
     } else if (end-i == 1 && n == 2 && !strcmp(op,"stop")) {
@@ -140,7 +193,10 @@ static void command(char *line)
         if (errno || *tail || !isfinite(value)) goto bad;
         int code, rc = unavailable[i];
         if (!rc) rc = camera_stats(&cameras[i]).failure;
-        if (!rc) rc = sensor_set(&cameras[i], !strcmp(op,"exposure"), value, &code);
+        if (!rc && record_tracks(i)) rc = record_set(i, !strcmp(op,"exposure"), value, &code);
+        else if (!rc && slots[i].bus && !strcmp(op,"exposure"))
+            rc = set_veye_exposure(i, value, &code);
+        else if (!rc) rc = sensor_set(&cameras[i], !strcmp(op,"exposure"), value, &code);
         if (rc) result(&slots[i], rc);
         else printf("{\"camera\":\"%s\",\"ok\":true,\"%s_code\":%d}\n",id,op,code);
     } else goto bad;
@@ -157,10 +213,20 @@ int main(void)
     sigaction(SIGHUP, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, NULL, _IOLBF, 0);
+    slots_detect();
     for (int i=0; i<SLOT_COUNT; ++i) start(i);
+    if (feed_start()) fprintf(stderr,"stream feed unavailable\n");
     puts("{\"ready\":true}");
     char line[160];
-    while (!exiting && fgets(line, sizeof(line), stdin)) {
+    setvbuf(stdin, NULL, _IONBF, 0);
+    struct pollfd input = {.fd=STDIN_FILENO,.events=POLLIN};
+    while (!exiting) {
+        preview_reap();
+        record_tick(false);
+        int rc = poll(&input, 1, recording() ? 20 : 500);
+        if (rc < 0 && errno != EINTR) break;
+        if (rc <= 0) continue;
+        if (!fgets(line, sizeof(line), stdin)) break;
         if (!strchr(line,'\n') && !feof(stdin)) {
             int ch;
             do ch = getchar(); while (ch != EOF && ch != '\n');
@@ -168,6 +234,9 @@ int main(void)
         } else command(line);
         if (ferror(stdout)) break;
     }
+    record_tick(true);
+    feed_stop();
+    preview_shutdown();
     for (int i=0; i<SLOT_COUNT; ++i)
         if (!unavailable[i]) camera_stop(&cameras[i]);
     return 0;

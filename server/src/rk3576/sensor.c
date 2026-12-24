@@ -104,14 +104,53 @@ static int write_rate(Camera *c, int fps)
     return ETIMEDOUT;
 }
 
+/* VEYE exposes integer fps through V4L2, grabbed while streaming. */
+int veye_rate(int exposure_us)
+{
+    if (exposure_us < 1 || exposure_us > 500000) return 0;
+    int fps = 1000000 / exposure_us;
+    return fps < VEYE_TARGET_FPS ? fps : VEYE_TARGET_FPS;
+}
+
+static int module_request(const Slot *s)
+{
+    I2cCtrl bus;
+    uint32_t us = 0;
+    i2c_ctrl_init(&bus);
+    bool ok = i2c_ctrl_open(&bus, s->bus, 0x3b) &&
+              i2c_ctrl_read_u32(&bus, REG_ME_TIME, &us);
+    i2c_ctrl_close(&bus);
+    pthread_mutex_destroy(&bus.mu);
+    return ok && us >= 1 && us <= 500000 ? (int)us : 0;
+}
+
 int sensor_prepare_rate(Camera *c)
 {
     if (!c->slot->bus) return 0;
     int rc = get(c->sensor, VEYE_FRAME_RATE, &c->original_fps);
-    if (rc || c->original_fps == VEYE_TARGET_FPS) return rc;
+    if (rc) return rc;
     if (c->original_fps < 1) return ERANGE;
-    c->restore_fps = true;
-    return write_rate(c, VEYE_TARGET_FPS);
+    if (!c->requested_us) c->requested_us = module_request(c->slot);
+    c->effective_fps = c->requested_us ? veye_rate(c->requested_us) : VEYE_TARGET_FPS;
+    if (c->limit_fps && c->effective_fps > c->limit_fps) c->effective_fps = c->limit_fps;
+    if (!c->effective_fps) return ERANGE;
+    if (c->original_fps != c->effective_fps) {
+        c->restore_fps = true;
+        rc = write_rate(c, c->effective_fps);
+        if (rc) return rc;
+    }
+    if (!c->requested_us) return 0;
+    // STREAMOFF rate restoration may have clipped the hardware integration
+    // while V4L2 still caches the requested value. Force a fresh write before
+    // STREAMON even when the next request matches that cache.
+    int code, cached = 0;
+    rc = get(c->sensor, V4L2_CID_EXPOSURE, &cached);
+    if (rc) return rc;
+    if (cached == c->requested_us) {
+        rc = sensor_set(c, true, cached > 1 ? cached-1 : 2, &code);
+        if (rc) return rc;
+    }
+    return sensor_set(c, true, c->requested_us, &code);
 }
 
 int sensor_restore_rate(Camera *c)

@@ -37,14 +37,14 @@ def main():
             time.sleep(2)
             snaps = run(proc, "snap all", cameras)
             for name, row in snaps.items():
-                size = 3840 * 2160 if name == "j7" else 1920 * 1080
+                size = 3840 * 2160 if name == "j8" else 1920 * 1080
                 assert (Path(path) / row["file"]).stat().st_size == 2 * size
             time.sleep(2)
             final = run(proc, "status all", cameras)
             for name, row in final.items():
                 assert row["sequence"] > snaps[name]["sequence"], row
                 assert row["fps"] > 0 and row["invalid"] == row["gaps"] == 0, row
-                if name in ("j6", "j8"):
+                if name in ("j6", "j7"):
                     assert row["target_fps"] == 120 and 115 < row["fps"] < 125, row
                 print(name, row["frames"], row["fps"], "fps")
         finally:

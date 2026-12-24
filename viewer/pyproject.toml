@@ -2,9 +2,19 @@
 name = "rawcam-viewer"
 version = "0.1.0"
 description = "Desktop viewer and command-line client for the rawcamd RAW10/12 camera service"
-dependencies = ["numpy", "Pillow"]
+dependencies = [
+    "bitarray>=3.8.0",
+    "numcodecs>=0.16",
+    "numpy",
+    "Pillow",
+    "pylibczirw>=7,<8",
+    "tifffile>=2026.11.26",
+    "zarr>=3.1,<4",
+    "zstandard>=0.26.0",
+]
 
 [project.optional-dependencies]
+napari = ["dask[array]"]
 gui = [
     "PySide6",
     "PyOpenGL",
@@ -20,6 +30,9 @@ default-groups = ["gui"]
 [project.scripts]
 rawcam = "rawcam_viewer.cli:run"
 rawcam-viewer = "rawcam_viewer.app:main"
+
+[project.entry-points."napari.manifest"]
+rawcam-viewer = "rawcam_viewer:napari.yaml"
 
 [build-system]
 requires = ["hatchling"]

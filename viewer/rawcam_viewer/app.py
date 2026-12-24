@@ -598,12 +598,19 @@ class MainWindow(QMainWindow):
         root.addLayout(title_bar)
 
         # --- Top connection bar ---
-        top_bar = QHBoxLayout()
+        self.connection_bar = top_bar = QHBoxLayout()
         top_bar.setSpacing(8)
 
-        top_bar.addWidget(QLabel("RPi IP:"))
-        self.host_edit = QLineEdit("192.168.110.122")
-        top_bar.addWidget(self.host_edit)
+        top_bar.addWidget(QLabel("Host:"))
+        self.host_combo = QComboBox()
+        self.host_combo.setEditable(True)
+        self.host_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.host_combo.setMaxCount(10)
+        self.host_combo.addItems(self._settings.value("connection/recentHosts", [], type=list))
+        self.host_edit = self.host_combo.lineEdit()
+        if not self.host_combo.count():
+            self.host_edit.setText("192.168.110.122")
+        top_bar.addWidget(self.host_combo)
 
         top_bar.addWidget(QLabel("Ctrl:"))
         self.ctrl_port_spin = QSpinBox()
@@ -621,6 +628,10 @@ class MainWindow(QMainWindow):
         self.connect_btn.setObjectName("primaryBtn")
         self.connect_btn.clicked.connect(self._toggle_connect)
         top_bar.addWidget(self.connect_btn)
+        self.diagnostics = diagnostics = QPushButton("Diagnostics")
+        diagnostics.setCheckable(True)
+        diagnostics.setToolTip("叠加 RAW 行列分析，右键控制板端显示")
+        top_bar.addWidget(diagnostics)
 
         top_bar.addStretch()
         top_bar.addWidget(QLabel("Text size"))
@@ -831,12 +842,12 @@ class MainWindow(QMainWindow):
         # 2. Adaptive Frame Rate Group
         fps_grp = QWidget()
         fps_grp.setWindowTitle("Frame Rate (Adaptive)")
-        fps_form = QFormLayout(fps_grp)
+        self.fps_form = fps_form = QFormLayout(fps_grp)
         fps_form.setHorizontalSpacing(6)
         fps_form.setVerticalSpacing(4)
         fps_form.setContentsMargins(6, 4, 6, 4)
 
-        fps_row = QHBoxLayout()
+        self.fps_row = fps_row = QHBoxLayout()
         fps_row.setSpacing(4)
         self.fps_spin = QDoubleSpinBox()
         self.fps_spin.setRange(0.5, 120.0)
@@ -1074,7 +1085,7 @@ class MainWindow(QMainWindow):
         app.setStyleSheet(DARK_STYLESHEET + f"\nQWidget {{ font-size: {self._font_points}pt; }}")
         self.font_smaller.setEnabled(self._font_points > 8)
         self.font_larger.setEnabled(self._font_points < 20)
-        self.host_edit.setFixedWidth(self.host_edit.fontMetrics().horizontalAdvance("255.255.255.255") + 26)
+        self.host_combo.setFixedWidth(self.host_combo.fontMetrics().horizontalAdvance("marco-rpi4b.local") + 48)
         self.preview.column_width = max(round(400 * self._font_points / 11),
                                         max(g.minimumSizeHint().width() for g in self.preview.groups) + 28,
                                         max(h.sizeHint().width() for h in self.preview.headers) + 8)
@@ -1621,6 +1632,17 @@ class MainWindow(QMainWindow):
             finally:
                 dlg.deleteLater()
 
+    def _remember_host(self, host: str) -> None:
+        if not host:
+            return
+        recent = self._settings.value("connection/recentHosts", [], type=list)
+        hosts = [host] + [item for item in recent if item.casefold() != host.casefold()]
+        hosts = hosts[:self.host_combo.maxCount()]
+        self.host_combo.clear()
+        self.host_combo.addItems(hosts)
+        self._settings.setValue("connection/recentHosts", hosts)
+        self._settings.sync()
+
     def _toggle_connect(self) -> None:
         if self._ctrl.connected:
             self._disconnect()
@@ -1643,6 +1665,7 @@ class MainWindow(QMainWindow):
 
         self._layout_frame_size = None
         self._apply_status_to_ui(st, sync_inputs=True)
+        self._remember_host(host)
         self._camera_profile_key = f"cameras/{quote(host.lower(), safe='')}/{cport}"
 
         self._ctrl_worker = ControlWorker(self._ctrl, self)
@@ -1651,14 +1674,14 @@ class MainWindow(QMainWindow):
         self._ctrl_worker.error_occurred.connect(self._on_control_error)
         if not for_reset and st.get("camera_recovery", "ok") == "ok":
             self._restore_camera_profile(self._ctrl_worker, st, self._camera_profile_key)
-        if st.get("camera_model") == "IMX585" and st.get("platform") == "rpi5":
+        if st.get("camera_model") == "IMX585" and st.get("platform") in ("rpi5","rk3576"):
             self._ctrl_worker.enqueue({"cmd": "get_sensor_controls"}, sync_inputs=False)
         self._ctrl_worker.start()
 
         self._start_stream(host, sport)
         self._poll_timer.start()
         self.connect_btn.setText("Disconnect")
-        self.host_edit.setReadOnly(True)
+        self.host_combo.setEnabled(False)
         self.ctrl_port_spin.setReadOnly(True)
         self.stream_port_spin.setReadOnly(True)
         self.dark_btn.setEnabled(bool(st.get("analog_gain_step_x10")))
@@ -1708,7 +1731,7 @@ class MainWindow(QMainWindow):
         self.bad_pixels_enabled.setEnabled(False)
         self.bad_pixels_btn.setEnabled(False)
         self.dark_btn.setEnabled(False)
-        self.host_edit.setReadOnly(False)
+        self.host_combo.setEnabled(True)
         self.ctrl_port_spin.setReadOnly(False)
         self.stream_port_spin.setReadOnly(False)
         self._latest_frame = None
@@ -2162,9 +2185,16 @@ class MainWindow(QMainWindow):
 
     def _populate_stream_modes(self, modes: list[str], current_mode: str | None = None) -> None:
         labels = {
+            "hevc4": "4K H.265",
+            "hevcHQ": "4K H.265 HQ",
+            "best": "1080p Best",
+            "balanced": "1080p Balanced",
+            "raw8": "Lossless 8-bit",
+            "hevc2": "1080p H.265",
+            "hevc1": "540p H.265",
             "h264": "Hardware H.264 Preview",
             "mjpeg": "Hardware MJPEG Preview",
-            "lossless": "Lossless RAW",
+            "lossless": "Lossless 10-bit" if "raw8" in modes else "Lossless RAW",
             "preview8": "8-bit Uncompressed Preview",
         }
         filtered = [m for m in modes if m in labels]
@@ -2202,7 +2232,7 @@ class MainWindow(QMainWindow):
 
     def _apply_status_to_ui(self, st: dict[str, Any], sync_inputs: bool) -> None:
         self._last_status = st
-        is_imx585_rpi5 = st.get("camera_model") == "IMX585" and st.get("platform") == "rpi5"
+        is_imx585_rpi5 = st.get("camera_model") == "IMX585" and st.get("platform") in ("rpi5","rk3576")
         self.hcg_chk.setVisible(is_imx585_rpi5)
         self.sensor_btn.setVisible(is_imx585_rpi5)
         if self._bad_pixel_identity is not None:
@@ -2397,7 +2427,12 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setDesktopFileName("rawcam-viewer")
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("rawcam-viewer.png"))))
-    win = MainWindow()
+    if "--diagnostics" in sys.argv:
+        from .rk_viewer import RKWindow
+        win = RKWindow(connect="--connect" in sys.argv)
+    else:
+        from .rk_main import RKMain
+        win = RKMain(connect=True)
     win.show()
     sys.exit(app.exec())
 

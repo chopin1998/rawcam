@@ -1,0 +1,19 @@
+[Unit]
+Description=Rawcam RK3576 multi-camera capture
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+WorkingDirectory=%h/code/rawcam/captures
+Environment=DISPLAY=:0
+ExecStart=/usr/bin/python3 %h/code/rawcam/bridge.py
+Restart=always
+RestartSec=4
+KillMode=mixed
+TimeoutStopSec=60
+UMask=0077
+RuntimeDirectory=rawcam
+RuntimeDirectoryMode=0700
+
+[Install]
+WantedBy=default.target

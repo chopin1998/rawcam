@@ -9,6 +9,7 @@
 
 #define SLOT_COUNT 3
 #define NBUF 6
+#define CAPTURE_WARMUP 5
 #define VEYE_TARGET_FPS 120
 
 typedef struct {
@@ -16,7 +17,12 @@ typedef struct {
     unsigned width, height, bits, stride;
 } Slot;
 
-extern const Slot slots[SLOT_COUNT];
+extern Slot slots[SLOT_COUNT];
+void slots_detect(void);
+void slots_reset(void);
+bool slot_match(const char *cif, const char *entity);
+int pair_position(int index);
+int main_tile(void);
 
 typedef struct {
     unsigned seq;
@@ -42,7 +48,8 @@ typedef struct {
     const Slot *slot;
     char video[64], subdev[64];
     int fd, sensor;
-    int original_fps;
+    int limit_fps, tid;
+    int original_fps, effective_fps, requested_us;
     bool restore_fps;
     unsigned count;
     Buffer buffers[NBUF];
@@ -63,11 +70,13 @@ static inline int xio(int fd, unsigned long op, void *arg)
     return rc;
 }
 
-int camera_start(Camera *c, const Slot *slot);
+int camera_start_limit(Camera *, const Slot *, int us, int fps);
+int camera_start(Camera *c, const Slot *slot, int exposure_us);
 void camera_stop(Camera *c);
 Stats camera_stats(Camera *c);
 int camera_arm(Camera *c, void *destination);
 int camera_wait(Camera *c, FrameInfo *info, const struct timespec *deadline);
+int veye_rate(int exposure_us);
 int sensor_prepare_rate(Camera *c);
 int sensor_restore_rate(Camera *c);
 int sensor_read(Camera *c, int *exp, int *gain, double *line_us);

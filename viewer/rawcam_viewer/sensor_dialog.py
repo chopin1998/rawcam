@@ -84,5 +84,8 @@ class SensorDialog(QDialog):
             apply.clicked.connect(lambda _=False, name=key, get=read: self.write(name, get()))
             row.addWidget(apply)
             self.form.addRow(label, row)
+        if not state.get("readout_mode", {}).get("writable",True):
+            self.note.setText("Fixed SDR RAW12. HCG requires at least 10.2 dB. Blanking changes frame timing.")
+            return
         self.note.setText("Use linear SDR for fluorescence. Both ClearHDR modes are experimental. CCMP changes the DN response. "
                           "Blanking changes frame timing. Select Disabled to leave the test pattern.")

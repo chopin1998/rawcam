@@ -25,4 +25,8 @@ for b in /sys/devices/platform/rkcif-mipi-lvds{,1,3}/is_use_dummybuf; do
         *) echo "Unexpected value in $b" >&2; exit 1 ;;
     esac
 done
-"$bin"
+# Only the child can raise its own recording threads to nice -15.
+(
+    sudo -n prlimit --pid "$BASHPID" --nice=35:35 || echo "Recording priority unavailable" >&2
+    exec "$bin"
+)

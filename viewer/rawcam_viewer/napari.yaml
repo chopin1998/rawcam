@@ -1,0 +1,23 @@
+name: rawcam-viewer
+display_name: Rawcam
+contributions:
+  commands:
+    - id: rawcam-viewer.read_czi
+      title: Open Rawcam CZI
+      python_name: rawcam_viewer.czi_metadata:napari_get_reader
+    - id: rawcam-viewer.read_zarr
+      title: Open Rawcam OME-Zarr
+      python_name: rawcam_viewer.ome_zarr_export:napari_get_reader
+    - id: rawcam-viewer.metadata
+      title: Show Rawcam frame metadata
+      python_name: rawcam_viewer.napari_metadata:MetadataPanel
+  widgets:
+    - command: rawcam-viewer.metadata
+      display_name: Metadata
+  readers:
+    - command: rawcam-viewer.read_zarr
+      filename_patterns: ["*.rawcam", "*.ome.zarr", "*.ome.zarr.zip"]
+      accepts_directories: true
+    - command: rawcam-viewer.read_czi
+      filename_patterns: ["*.czi", "*.CZI"]
+      accepts_directories: false

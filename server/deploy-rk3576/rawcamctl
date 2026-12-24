@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+import json, os, socket, sys
+if len(sys.argv)<2:
+    sys.exit("Usage: rawcamctl status all | display HDMI-1 split | snap j7 | exposure j6 5000")
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(20)
+    s.connect(f"/run/user/{os.getuid()}/rawcam/control")
+    s.sendall((" ".join(sys.argv[1:])+"\n").encode())
+    rows = json.loads(s.makefile().readline())
+    for r in rows:
+        print(json.dumps(r,ensure_ascii=False))
+    sys.exit(int(any(not r["ok"] for r in rows)))

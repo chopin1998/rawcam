@@ -1,3 +1,5 @@
+#include <sys/syscall.h>
+#include "dispatcher.h"
 #include "camera.h"
 #include <fcntl.h>
 #include <poll.h>
@@ -6,12 +8,6 @@
 #include <sys/mman.h>
 #include <sys/file.h>
 #include <unistd.h>
-
-const Slot slots[SLOT_COUNT] = {
-    {"j6", "IMX462M", "mvcam 5-003b", "rkcif-mipi-lvds", "/dev/i2c-5", 1920,1080,10,2560},
-    {"j7", "IMX585M", "imx585 4-001a", "rkcif-mipi-lvds1", NULL, 3840,2160,12,5888},
-    {"j8", "IMX462M", "mvcam 8-003b", "rkcif-mipi-lvds3", "/dev/i2c-8", 1920,1080,10,2560},
-};
 
 static bool node(const struct media_entity_desc *e, char path[64])
 {
@@ -26,6 +22,7 @@ static bool node(const struct media_entity_desc *e, char path[64])
 
 static int discover(Camera *c)
 {
+    if (!c->slot->entity[0]) { errno = ENODEV; return -1; }
     for (int i = 0; i < 64; ++i) {
         char path[64];
         snprintf(path, sizeof(path), "/dev/media%d", i);
@@ -128,6 +125,7 @@ static int receive(Camera *c)
             return errno;
         }
         if (b.index >= c->count) return EPROTO;
+        FrameView frame = {.slot=c->slot};
         Buffer map = c->buffers[b.index];
         size_t size = c->slot->stride*c->slot->height;
         pthread_mutex_lock(&c->mu);
@@ -149,14 +147,20 @@ static int receive(Camera *c)
                 begin = last;
                 count = st->frames;
             }
-            if (c->pending && st->frames > 5) {
-                memcpy(c->pending, (uint8_t *)map.addr + plane.data_offset, size);
+            if (st->frames > CAPTURE_WARMUP) {
+                frame.data = (const uint8_t *)map.addr + plane.data_offset;
+                frame.info = st->last;
+                frame.received_ns = last;
+            }
+            if (c->pending && frame.data) {
+                memcpy(c->pending, frame.data, size);
                 c->captured = st->last;
                 c->pending = NULL;
                 pthread_cond_signal(&c->ready);
             }
         }
         pthread_mutex_unlock(&c->mu);
+        if (frame.data) dispatch_frame(&frame);
         if (xio(c->fd, VIDIOC_QBUF, &b)) return errno;
     }
 }
@@ -164,6 +168,7 @@ static int receive(Camera *c)
 static void *worker(void *arg)
 {
     Camera *c = arg;
+    __atomic_store_n(&c->tid, syscall(SYS_gettid), __ATOMIC_RELEASE);
     int rc = receive(c);
     pthread_mutex_lock(&c->mu);
     c->stats.failure = rc;
@@ -230,9 +235,14 @@ void camera_stop(Camera *c)
     pthread_mutex_destroy(&c->mu);
 }
 
-int camera_start(Camera *c, const Slot *slot)
+int camera_start(Camera *c, const Slot *slot, int exposure_us)
 {
-    *c = (Camera){.slot=slot, .fd=-1, .sensor=-1};
+    return camera_start_limit(c,slot,exposure_us,0);
+}
+
+int camera_start_limit(Camera *c, const Slot *slot, int exposure_us, int fps)
+{
+    *c = (Camera){.limit_fps=fps,.slot=slot, .fd=-1, .sensor=-1};
     pthread_mutex_init(&c->mu, NULL);
     pthread_condattr_t attr;
     pthread_condattr_init(&attr);
@@ -243,6 +253,7 @@ int camera_start(Camera *c, const Slot *slot)
         flock(c->fd, LOCK_EX | LOCK_NB) ||
         (c->sensor = open(c->subdev, O_RDWR|O_CLOEXEC)) < 0)
         return errno;
+    c->requested_us = exposure_us;
     int rc = sensor_prepare_rate(c);
     if (rc) return rc;
     if (configure(c)) return errno;
