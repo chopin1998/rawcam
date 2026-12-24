@@ -268,10 +268,10 @@ static gpointer poll_settings(gpointer unused)
 static Badge badges[SLOT_COUNT];
 
 /* Rasterize only when the text or tile size changes. Keep the result on the GPU. */
-static void badge(Rect r, int i, bool live, bool uploaded, uint64_t now)
+static void badge(Rect r, int i, bool live, bool uploaded, uint64_t now, const char *progress)
 {
     Badge *b=&badges[i];
-    if (!live) {
+    if (!live || *progress) {
         b->start=0;
         b->fps=0;
     } else if (uploaded) {
@@ -290,12 +290,15 @@ static void badge(Rect r, int i, bool live, bool uploaded, uint64_t now)
     g_mutex_lock(&readback_lock);
     memcpy(values,readback[i],sizeof values);
     g_mutex_unlock(&readback_lock);
-    snprintf(text,sizeof text,"CSI%s   %.128s%s%s%s%s",slots[i].id+3,names[i],names[i][0]?"   ":"",rate,
+    if (*progress)
+        snprintf(text,sizeof text,"CSI%s   %.128s\n%.63s",slots[i].id+3,names[i],progress);
+    else
+        snprintf(text,sizeof text,"CSI%s   %.128s%s%s%s%s",slots[i].id+3,names[i],names[i][0]?"   ":"",rate,
              live?"\n":"",live?(values[0]?values:"— ms   — dB"):"");
     glBindTexture(GL_TEXTURE_2D,labels[i]);
     int px=CLAMP(r.w/72,16,36), pad=px/2;
     if (b->limit!=r.w || strcmp(text,b->text)) {
-        int width=r.w-2*pad, height=live ? 7*px/2 : 2*px;
+        int width=r.w-2*pad, height=(live || *progress) ? 7*px/2 : 2*px;
         cairo_surface_t *img=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
         cairo_t *cr=cairo_create(img);
         PangoLayout *layout=pango_cairo_create_layout(cr);
@@ -313,7 +316,8 @@ static void badge(Rect r, int i, bool live, bool uploaded, uint64_t now)
         b->height=height;
         cairo_set_source_rgba(cr,.025,.045,.07,.84);
         cairo_paint(cr);
-        cairo_set_source_rgb(cr,live?.18:1,live?.88:.35,live?.67:.25);
+        if (*progress) cairo_set_source_rgb(cr,1,.73,.18);
+        else cairo_set_source_rgb(cr,live?.18:1,live?.88:.35,live?.67:.25);
         cairo_arc(cr,1.5*pad,(height-th)/2+px*.65,px*.21,0,6.284);
         cairo_fill(cr);
         cairo_set_source_rgb(cr,.95,.97,1);
@@ -347,6 +351,7 @@ static bool draw(Preview *p, int mode)
     static int previous_mode = OFF;
     static float previous_brightness;
     static bool live[SLOT_COUNT];
+    static char progress[SLOT_COUNT][64];
     bool changed = mode != previous_mode || brightness != previous_brightness;
     uint64_t now = monotonic_ns();
     if (refresh_names(now)) changed=true;
@@ -370,6 +375,25 @@ static bool draw(Preview *p, int mode)
         if (state==IDLE || state==READY) atomic_store(&m->state,WANTED);
     }
     for (int i=0; i<SLOT_COUNT; ++i) {
+        // Single shots intentionally pause live uploads. Animate the badge
+        // independently of frame arrival, including on a single-screen layout.
+        char next[64]="";
+        uint64_t shot=atomic_load(&p->boxes[i].shot);
+        uint64_t start=shot>>16, ms=now/1000000ULL;
+        unsigned target=shot & 0xffff;
+        uint64_t elapsed=ms>start ? ms-start : 0;
+        if (shot && visible(mode,i)) {
+            if (target && elapsed<target)
+                snprintf(next,sizeof next,"Still capture  %u / %u ms",(unsigned)(elapsed/50)*50,target);
+            else if (target && elapsed<26000)
+                snprintf(next,sizeof next,"Still capture  %u / %u ms  ·  Readout",target,target);
+            else if (!target && elapsed<4000 && last[i]/1000000ULL<=start)
+                strcpy(next,"Resuming live…");
+        }
+        if (strcmp(progress[i],next)) {
+            strcpy(progress[i],next);
+            changed=true;
+        }
         bool fresh=last[i] && now < last[i]+500000000ULL;
         if (fresh!=live[i]) changed=true;
         live[i]=fresh;
@@ -388,14 +412,14 @@ static bool draw(Preview *p, int mode)
                             GL_RED_INTEGER,GL_UNSIGNED_BYTE,upload[i]);
             atomic_fetch_add(&p->boxes[i].uploads,1);
         }
-        if (live[i]) {
+        if (live[i] || (last[i] && *progress[i])) {
             glViewport(r.x,screen.h-r.y-r.h,r.w,r.h);
             glUniform2i(glGetUniformLocation(program,"dims"),slots[i].width,slots[i].height);
             glUniform1i(glGetUniformLocation(program,"depth"),slots[i].bits);
             glUniform1f(glGetUniformLocation(program,"scale"),brightness);
             glDrawArrays(GL_TRIANGLES,0,3);
         }
-        badge(r,i,live[i],upload[i]!=NULL,now);
+        badge(r,i,live[i],upload[i]!=NULL,now,progress[i]);
     }
     if (glGetError()!=GL_NO_ERROR || !eglSwapBuffers(egl,surface)) return false;
     atomic_fetch_add(&p->swaps,1);

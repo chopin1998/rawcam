@@ -144,13 +144,17 @@ def execute(cmd, request, local_request):
                 timing(dev,state,float(words[1]),44)
                 actual = read(dev)
                 period = (HEIGHT+actual["vblank"]["value"])*actual["line_us"]/1e6
+                local_request(f"shot-display {camera} {int(float(words[1]))}")
                 time.sleep(2*period+.05)
                 meta, body = request(f"raw {camera}")
                 meta.update(codec="u16le",shot_us=round(actual["exposure_lines"]["value"]*actual["line_us"]),
                             shot_gain=actual["gain_code"]["value"]*.3)
                 return meta,body
             finally:
-                restore(dev,state)
+                try:
+                    restore(dev,state)
+                finally:
+                    local_request(f"shot-display {camera} 0")
         elif words[0] == "sensor":
             return {"ok":True,"camera":camera,"sensor":state},b""
         return {"ok":True,"camera":camera,"sensor":read(dev)},b""

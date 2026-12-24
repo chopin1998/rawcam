@@ -19,6 +19,17 @@ typedef struct {
 
 static DisplayProcess outputs[3];
 
+static uint64_t shots[SLOT_COUNT];
+
+void preview_still(int slot, unsigned us)
+{
+    uint64_t stamp = monotonic_ns()/1000000ULL;
+    shots[slot] = (stamp << 16) | ((us + 999) / 1000);
+    for (size_t n=0; n<sizeof outputs/sizeof outputs[0]; ++n)
+        if (outputs[n].shared)
+            atomic_store(&outputs[n].shared->boxes[slot].shot, shots[slot]);
+}
+
 static void publish(void *context, const FrameView *frame)
 {
     Preview *p = context;
@@ -93,6 +104,7 @@ static int launch(DisplayProcess *out, const char *output, int layout)
     for (int i=0; i<SLOT_COUNT; ++i) {
         atomic_init(&p->boxes[i].state, IDLE);
         atomic_init(&p->boxes[i].uploads, 0);
+        atomic_init(&p->boxes[i].shot, shots[i]);
     }
     rc = subscribe_frames(publish, p);
     if (rc) goto done;

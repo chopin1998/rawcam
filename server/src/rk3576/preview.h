@@ -11,6 +11,8 @@ enum State { IDLE, WANTED, WRITING, READY };
 typedef struct {
     atomic_int state;
     atomic_uint uploads;
+    // One coherent snapshot: monotonic start (ms) and target exposure (ms).
+    atomic_ullong shot;
     unsigned bank; /* Flip before requesting a new frame, while the GPU uploads the old bank. */
     uint64_t received_ns;
     FrameInfo info;
@@ -46,6 +48,8 @@ static inline uint64_t monotonic_ns(void)
     return t.tv_sec * 1000000000ULL + t.tv_nsec;
 }
 
+_Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "Shared shot state must be lock free");
+void preview_still(int slot, unsigned us);
 void preview_command(const char *output, const char *mode);
 void preview_reap(void);
 void preview_shutdown(void);

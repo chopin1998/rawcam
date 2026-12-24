@@ -181,6 +181,7 @@ static int restore_live(void)
     free(still.packed);
     still.index = -1;
     start_at(i, still.resume_us);
+    preview_still(i, 0);
     return unavailable[i] ? unavailable[i] : ok ? 0 : EIO;
 }
 
@@ -228,6 +229,7 @@ static int begin_still(int i, int us, int gain)
         int restore = restore_live();
         return restore ? restore : rc ? rc : EIO;
     }
+    preview_still(i, us);
     still.deadline = monotonic_seconds() + 25;
     return 0;
 }
@@ -297,6 +299,14 @@ static void command(char *line)
         while (i < SLOT_COUNT && strcmp(slots[i].id,id)) ++i;
         if (i == SLOT_COUNT) goto bad;
         end = i+1;
+    }
+    // IMX585 timing is managed by the local control service.
+    if (n == 3 && end-i == 1 && !strcmp(op,"shot-display") && !slots[i].bus) {
+        unsigned us;
+        if (sscanf(number,"%8u%c",&us,&extra)!=1 || us>2000000) goto bad;
+        preview_still(i, us);
+        result(slots+i, 0);
+        return;
     }
     if (n == 2 && !strcmp(op,"collect") && i == still.index) {
         collect_still(i);

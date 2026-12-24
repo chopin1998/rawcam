@@ -61,7 +61,7 @@ try:
                 body = b""
                 if words[:1] == ["record"] and data.endswith(b"\n") and b"\0" not in data:
                     valid = True
-                if valid or binary or (len(words)==3 and words[0]=="still" and words[1] in PORTS):
+                if valid or binary or (len(words)==3 and words[0] in ("still","shot-display") and words[1] in PORTS):
                     reply = ask(cmd)
                     if binary and reply[0].get("ok") and not reply[0].get("pending"):
                         size = reply[0]["bytes"]

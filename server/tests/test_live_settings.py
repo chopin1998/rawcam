@@ -51,3 +51,22 @@ class VeyeStill(unittest.TestCase):
             self.assertEqual(request.call_args_list, [
                 call("status all"), call("still csi1 7600000,100"),
                 call("collect csi1"), call("collect csi1")])
+
+
+class StillDisplay(unittest.TestCase):
+    def test_clear_585_progress_after_failed_readout(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock, patch, call
+
+        local = Mock()
+        row = {"camera": "csi3", "subdev": "mock"}
+        state = {"vblank": {"value": 0}, "line_us": 500}
+        with patch.object(imx585, "resolve_camera", return_value=row), \
+             patch.object(imx585, "editing", return_value=nullcontext()), \
+             patch.object(imx585, "read", return_value=state), \
+             patch.object(imx585, "put"), patch.object(imx585, "timing"), \
+             patch.object(imx585, "restore"), patch.object(imx585.time, "sleep"):
+            with self.assertRaises(TimeoutError):
+                imx585.execute("shot 1000000 10 csi3", Mock(side_effect=TimeoutError), local)
+        self.assertEqual(local.call_args_list, [
+            call("shot-display csi3 1000000"), call("shot-display csi3 0")])
