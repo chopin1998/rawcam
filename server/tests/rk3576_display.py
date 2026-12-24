@@ -1,4 +1,4 @@
-"""Exercise one active, non-mirrored XFCE output. Requires xwd, #8 and all sensors."""
+"""Exercise one active, non-mirrored LXQt output. Requires xwd, #8 and all sensors."""
 import json
 from pathlib import Path
 import struct
@@ -41,7 +41,7 @@ def main(output):
             time.sleep(2)
             print('display invalid-output split', file=proc.stdin, flush=True)
             assert not json.loads(proc.stdout.readline())['ok']
-            for mode, expected in [('j6', [0]), ('j7', [1]), ('j8', [2]),
+            for mode, expected in [('csi0', [0]), ('csi1', [1]), ('csi3', [2]),
                                    ('pair', [0,1]), ('split', [0,1,2])]:
                 assert display(mode)['layout'] == mode
                 time.sleep(.35)
@@ -60,18 +60,18 @@ def main(output):
                 levels = [pixel(*point) for point in centers]
                 print(mode,w,h,rates,levels,flush=True)
                 assert all(max(c)-min(c)<=1 for c in levels), levels
-            for name in ('j6','j7','j8'):
+            for name in ('csi0','csi1','csi3'):
                 row = command(f'status {name}')
                 print(name, row['frames'],row['fps'],row['gaps'],row['invalid'])
                 assert not row['gaps'] and not row['invalid']
-            command('stop j7')
+            command('stop csi1')
             time.sleep(1)
             before = display('status')
             time.sleep(.5)
             after = display('status')
             assert after['uploads'][1] == before['uploads'][1]
             assert all(after['uploads'][i] > before['uploads'][i] for i in [0,2])
-            command('restart j7')
+            command('restart csi1')
             time.sleep(1)
             assert display('status')['uploads'][1] > after['uploads'][1]
             assert display('off')['layout'] == 'off'

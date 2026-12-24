@@ -16,7 +16,7 @@ clean:
 
 .PHONY: all clean
 
-# Fixed J6/J7/J8 graph on MYIR RK3576, kernel #8. Separate from the legacy daemon.
+# Fixed CSI0/CSI1/CSI3 graph on RK3576, kernel #8. Separate from the legacy daemon.
 RK_SRC := src/rk3576
 RK_CORE := $(RK_SRC)/feed.c $(RK_SRC)/slots.c $(RK_SRC)/view.c $(RK_SRC)/dispatcher.c $(RK_SRC)/preview.c $(RK_SRC)/capture.c $(RK_SRC)/sensor.c $(RK_SRC)/raw.c src/i2c_ctrl.c
 RK_FLAGS := -O3 -std=gnu11 -Wall -Wextra -pthread -I$(RK_SRC) -Isrc

@@ -1,5 +1,7 @@
 """RHC1 frame records. CSV offsets include 4 KiB alignment padding."""
 
+from .ports import RECORDING_PORTS
+
 import csv
 import os
 import zlib
@@ -99,7 +101,7 @@ def payloads(source, index, track, cancel):
 def restore(root, t, progress, cancel):
     cam = t["camera"]
     w, h, b = (t[k] for k in ("width", "height", "bits"))
-    if cam not in ("j6", "j7", "j8") or (w, h, b) not in (
+    if cam not in RECORDING_PORTS or (w, h, b) not in (
         (1920, 1080, 10),
         (3840, 2160, 12),
     ):

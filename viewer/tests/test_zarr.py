@@ -17,7 +17,7 @@ class Fake(Recorder):
         self.offsets = []
         self.files = {}
         tracks = []
-        for cam, w, b, n in [("j6", 4, 10, 3), ("j7", 8, 12, 2)][: 2 if dual else 1]:
+        for cam, w, b, n in [("csi0", 4, 10, 3), ("csi1", 8, 12, 2)][: 2 if dual else 1]:
             length = w * 2 * b // 8
             video = bytearray()
             index = "frame,sequence,timestamp_ns,offset,payload_bits,crc32,transition,readback_valid,readback_exposure_us,readback_gain_db,source_gap_before,terminal,hcg\n"
@@ -73,7 +73,7 @@ class ZarrTests(unittest.TestCase):
                 path = link.save_zarr(SID, tmp, lambda _: None, threading.Event())
                 self.assertEqual(list(Path(tmp).iterdir()), [path])
                 root = zarr.open_group(path, mode="r")
-                for port, b, n in [("J6", 10, 3), ("J7", 12, 2)]:
+                for port, b, n in [("CSI0", 10, 3), ("CSI1", 12, 2)]:
                     group = root[port + ".ome.zarr"]
                     self.assertEqual(group["0"].shape[0], n)
                     self.assertEqual(group["0"].chunks[0], 1)
@@ -93,12 +93,12 @@ class ZarrTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             link = Fake(True, False)
-            link.files["j6.rhc"] = bytes(4096) + b"x" + link.files["j6.rhc"][4097:]
+            link.files["csi0.rhc"] = bytes(4096) + b"x" + link.files["csi0.rhc"][4097:]
             with self.assertRaisesRegex(ValueError, "校验"):
                 link.save_zarr(SID, tmp, print, threading.Event())
             link = Fake(True, False)
             path = link.save_zarr(SID, tmp, print, threading.Event())
-            self.assertIn(("j6.rhc", 4096), link.offsets)
+            self.assertIn(("csi0.rhc", 4096), link.offsets)
             self.assertTrue((zarr.open_group(path, mode="r")["0"][1] == 1023).all())
 
     def test_pause(self):
@@ -113,8 +113,8 @@ class ZarrTests(unittest.TestCase):
             event.clear()
             link.offsets.clear()
             path = link.save_zarr(SID, tmp, lambda _: None, event)
-            self.assertNotIn(("j6.raw", 0), link.offsets)
-            group = zarr.open_group(path, mode="r")["J7.ome.zarr"]
+            self.assertNotIn(("csi0.raw", 0), link.offsets)
+            group = zarr.open_group(path, mode="r")["CSI1.ome.zarr"]
             self.assertEqual(group["frames/exposure_us"][0], 1000)
             self.assertTrue(np.isnan(group["frames/gain_db"][1]))
 
@@ -138,7 +138,7 @@ class ZarrTests(unittest.TestCase):
             link.offsets.clear()
             saved = link.save_zarr(SID, parent, lambda _: None, cancel, target=target)
             self.assertEqual(saved, target)
-            self.assertNotIn(("j6.raw", 0), link.offsets)
+            self.assertNotIn(("csi0.raw", 0), link.offsets)
             self.assertEqual(list(parent.iterdir()), [target])
             with self.assertRaises(FileExistsError):
                 link.save_zarr(SID, parent, lambda _: None, cancel, target=name)
@@ -169,10 +169,10 @@ class ZarrTests(unittest.TestCase):
                 SID, parent, lambda _: None, cancel, target=target, packaged=True
             )
             self.assertEqual(list(parent.iterdir()), [target])
-            self.assertNotIn(("j6.raw", 0), link.offsets)
+            self.assertNotIn(("csi0.raw", 0), link.offsets)
             self.assertIsNotNone(napari_get_reader(str(path)))
             with ZipStore(path, mode="r") as store:
                 root = zarr.open_group(store, mode="r")
-                self.assertTrue((root["J6.ome.zarr/0"][1] == 1023).all())
-                self.assertTrue((root["J7.ome.zarr/0"][1] == 4095).all())
-                self.assertEqual(root["J7.ome.zarr/frames/timestamp_ns"][1], 2**54 + 1)
+                self.assertTrue((root["CSI0.ome.zarr/0"][1] == 1023).all())
+                self.assertTrue((root["CSI1.ome.zarr/0"][1] == 4095).all())
+                self.assertEqual(root["CSI1.ome.zarr/frames/timestamp_ns"][1], 2**54 + 1)

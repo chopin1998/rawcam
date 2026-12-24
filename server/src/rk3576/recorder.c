@@ -678,17 +678,20 @@ static void snapshot_port_names(void)
     FILE *f = fopen("../port-names.tsv", "r");
     if (!f)
         return;
-    char line[NAME_BYTES + 4];
+    char line[NAME_BYTES + 6];
     while (fgets(line, sizeof(line), f)) {
         char *end = strchr(line, '\n');
         if (!end)
             break;
         *end = '\0';
-        if (strlen(line) < 3 || line[2] != '\t')
+        char *name = strchr(line, '\t');
+        if (!name)
             continue;
-        const char *name = line + 3;
+        *name++ = '\0';
+        if (strlen(name) >= NAME_BYTES)
+            continue;
         for (int i = 0; i < SLOT_COUNT; ++i) {
-            if ((rec.mask & (1u << i)) && !strncmp(line, slots[i].id, 2))
+            if ((rec.mask & (1u << i)) && !strcmp(line, slots[i].id))
                 memcpy(rec.t[i].nickname, name, strlen(name) + 1);
         }
     }

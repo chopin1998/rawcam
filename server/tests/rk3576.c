@@ -28,14 +28,14 @@ static void check_row(const Slot *s)
 
 static void count_frame(void *arg, const FrameView *view)
 {
-    assert(view->slot == &slots[J7] && view->info.seq == 42);
+    assert(view->slot == &slots[CSI1] && view->info.seq == 42);
     ++*(int *)arg;
 }
 
 static void check_dispatch(void)
 {
     int a=0, b=0;
-    FrameView frame={.slot=&slots[J7], .info.seq=42};
+    FrameView frame={.slot=&slots[CSI1], .info.seq=42};
     assert(!subscribe_frames(count_frame,&a));
     assert(subscribe_frames(count_frame,&a)==EEXIST);
     assert(!subscribe_frames(count_frame,&b));
@@ -47,7 +47,7 @@ static void check_dispatch(void)
     assert(a==1 && b==2);
     for (int i=0; i<SLOT_COUNT; ++i) {
         assert(visible(SPLIT,i) && visible(i,i) && !visible(OFF,i));
-        assert(visible(PAIR,i)==(i!=J8));
+        assert(visible(PAIR,i)==(i!=CSI3));
         assert(offset(i+1)-offset(i)==slots[i].height*slots[i].stride);
     }
 }
@@ -83,18 +83,18 @@ int main(void)
     assert(slot_match("rkcif-mipi-lvds","mvcam 5-003b"));
     assert(slot_match("rkcif-mipi-lvds1","imx585 4-001a"));
     assert(slot_match("rkcif-mipi-lvds3","mvcam 8-003b"));
-    assert(main_tile()==J7 && visible(PAIR,J8) && !visible(PAIR,J7));
+    assert(main_tile()==CSI1 && visible(PAIR,CSI3) && !visible(PAIR,CSI1));
     slots_reset();
     assert(slot_match("rkcif-mipi-lvds","mvcam 5-003b"));
     assert(slot_match("rkcif-mipi-lvds1","mvcam 4-003b"));
-    assert(!visible(PAIR,J8) && !slots[J8].entity[0]);
+    assert(!visible(PAIR,CSI3) && !slots[CSI3].entity[0]);
     assert(slot_match("rkcif-mipi-lvds3","imx585 8-001a"));
-    assert(main_tile()==J8);
-    check_view(slots+J6);
-    check_view(slots+J7);
-    check_view(slots+J8);
-    assert(!strcmp(slots[J7].entity, "mvcam 4-003b") && !strcmp(slots[J7].bus, "/dev/i2c-4"));
-    assert(!strcmp(slots[J8].entity, "imx585 8-001a") && !slots[J8].bus);
+    assert(main_tile()==CSI3);
+    check_view(slots+CSI0);
+    check_view(slots+CSI1);
+    check_view(slots+CSI3);
+    assert(!strcmp(slots[CSI1].entity, "mvcam 4-003b") && !strcmp(slots[CSI1].bus, "/dev/i2c-4"));
+    assert(!strcmp(slots[CSI3].entity, "imx585 8-001a") && !slots[CSI3].bus);
     check_dispatch();
     for (int i=0; i<SLOT_COUNT; ++i) check_row(slots+i);
     struct v4l2_queryctrl q = {.minimum=2, .maximum=2242, .step=2};
@@ -105,7 +105,7 @@ int main(void)
     assert(quantize(30000, line, &q, &code) == ERANGE);
     assert(quantize(NAN, line, &q, &code) == ERANGE);
     q = (struct v4l2_queryctrl){.maximum=240, .step=1};
-    assert(!quantize(1.2, gain_step(&slots[J8]), &q, &code) && code == 4);
+    assert(!quantize(1.2, gain_step(&slots[CSI3]), &q, &code) && code == 4);
     assert(!quantize(3, gain_step(&slots[0]), &q, &code) && code == 30);
     assert(quantize(-1, 0.1, &q, &code) == ERANGE);
 

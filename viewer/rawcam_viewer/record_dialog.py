@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .ports import PORTS, display_port
 from .record_io import Recorder, integrity
 
 
-PORTS = ("j6", "j7", "j8")
 READ_COMMANDS = ("record status", "record list")
 ICONS = Path(__file__).parent.as_posix()
 RECORDER_STYLE = """
@@ -407,7 +407,7 @@ class RecordDialog(QDialog):
         for item in result:
             sid = item["id"]
             stamp = datetime.fromtimestamp(int(sid.split("-")[0]))
-            cams = " + ".join(t["camera"].upper() for t in item["tracks"])
+            cams = " + ".join(display_port(t["camera"]) for t in item["tracks"])
             frames = " / ".join(str(t["written"]) for t in item["tracks"])
             size = sum(
                 t.get("stored_bytes", t["written"] * t["frame_bytes"])

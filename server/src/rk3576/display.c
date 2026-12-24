@@ -166,7 +166,7 @@ static Rect tile(int layout, int i)
         if (i==large) return (Rect){0,0,2*w/3,h};
         int subh = w*3/16;
         if (subh > h/2) subh = h/2;
-        return (Rect){2*w/3,h/2-(i==(large==J6 ? J7 : J6) ? subh : 0),w/3,subh};
+        return (Rect){2*w/3,h/2-(i==(large==CSI0 ? CSI1 : CSI0) ? subh : 0),w/3,subh};
     }
     return (Rect){0,0,w,h};
 }
@@ -290,7 +290,7 @@ static void badge(Rect r, int i, bool live, bool uploaded, uint64_t now)
     g_mutex_lock(&readback_lock);
     memcpy(values,readback[i],sizeof values);
     g_mutex_unlock(&readback_lock);
-    snprintf(text,sizeof text,"J%d   %.128s%s%s%s%s",6+i,names[i],names[i][0]?"   ":"",rate,
+    snprintf(text,sizeof text,"CSI%s   %.128s%s%s%s%s",slots[i].id+3,names[i],names[i][0]?"   ":"",rate,
              live?"\n":"",live?(values[0]?values:"— ms   — dB"):"");
     glBindTexture(GL_TEXTURE_2D,labels[i]);
     int px=CLAMP(r.w/72,16,36), pad=px/2;
@@ -461,7 +461,9 @@ static int run(Preview *p, const char *output)
             if (e.type==KeyPress) {
                 KeySym k=XLookupKeysym(&e.xkey,0);
                 if (k==XK_Escape || k==XK_q) return 0;
-                if (k>=XK_6 && k<=XK_8) atomic_store(&p->desired,k-XK_6);
+                if (k==XK_0) atomic_store(&p->desired,CSI0);
+                if (k==XK_1) atomic_store(&p->desired,CSI1);
+                if (k==XK_3) atomic_store(&p->desired,CSI3);
                 if (k==XK_s) atomic_store(&p->desired,SPLIT);
                 if (k==XK_p) atomic_store(&p->desired,PAIR);
                 if (k==XK_equal && brightness<16) brightness*=2;

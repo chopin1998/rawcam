@@ -11,9 +11,9 @@ import zlib
 from pathlib import Path
 
 CONTROL = Path(f"/run/user/{os.getuid()}/rawcam/control")
-VALID = re.compile(r"(?:record (?:status|stop|(?:start|burst|lossless|probe) [1-7] [0-9]{1,5} [0-9]{1,3})|status all|(?:raw|restart) j[678]|view j[678] [0-9]{1,4}-[0-9]{1,4}|"
-                   r"(?:gain|exposure) j[678] [0-9]+(?:\.[0-9]+)?|"
-                   r"display [A-Za-z0-9_-]{1,47} (?:j[678]|split|pair|off|status))")
+VALID = re.compile(r"(?:record (?:status|stop|(?:start|burst|lossless|probe) [1-7] [0-9]{1,5} [0-9]{1,3})|status all|(?:raw|restart) csi[013]|view csi[013] [0-9]{1,4}-[0-9]{1,4}|"
+                   r"(?:gain|exposure) csi[013] [0-9]+(?:\.[0-9]+)?|"
+                   r"display [A-Za-z0-9_-]{1,47} (?:csi[013]|split|pair|off|status))")
 
 
 def display_outputs():
@@ -31,7 +31,7 @@ def request(cmd):
     if cmd == "display outputs":
         return {"ok": True, "outputs": display_outputs()}, b""
 
-    if re.fullmatch(r"(?:sensor|set585 [a-z_]+ [0-9]+|(?:shot|timing) [0-9.]+ [0-9.]+)(?: j[678])?",cmd):
+    if re.fullmatch(r"(?:sensor|set585 [a-z_]+ [0-9]+|(?:shot|timing) [0-9.]+ [0-9.]+)(?: csi[013])?",cmd):
         import imx585
         return imx585.execute(cmd, request, local_request)
     if not VALID.fullmatch(cmd):
@@ -125,7 +125,7 @@ def main():
         while line := sys.stdin.buffer.readline(160):
             try:
                 cmd = line.decode("ascii").rstrip("\n")
-                match = re.fullmatch(r"hevc (j[678]) (540|1080|2160) ([0-9]{3,5})",cmd)
+                match = re.fullmatch(r"hevc (csi[013]) (540|1080|2160) ([0-9]{3,5})",cmd)
                 if match or cmd.startswith("view "):
                     if match:
                         cam, height, kbps = match.groups()

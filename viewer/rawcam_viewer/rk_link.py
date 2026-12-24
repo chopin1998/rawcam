@@ -16,8 +16,8 @@ import av
 import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 
-BOARD = "myd-lr3576-debian.local"
-SENSORS = {"j6": (1920, 1080, 10), "j7": (1920, 1080, 10), "j8": (3840, 2160, 12)}
+BOARD = "rawcam.local"
+SENSORS = {"csi0": (1920, 1080, 10), "csi1": (1920, 1080, 10), "csi3": (3840, 2160, 12)}
 
 
 FORMATS = {"IMX462M": (1920,1080,10), "IMX585M": (3840,2160,12)}

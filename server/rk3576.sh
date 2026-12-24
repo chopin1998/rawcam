@@ -1,5 +1,5 @@
 #!/bin/bash
-# MYIR #8 only. Run as the video user, with exclusive access to the cameras.
+# RK3576. Run as the video user, with exclusive access to the cameras.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 bin="$here/bin/rawcam-rk"

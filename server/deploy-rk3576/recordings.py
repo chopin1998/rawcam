@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent / "captures" / "recordings"
 ID = r"[0-9]{10}-[a-zA-Z0-9]{6}"
-FILE = r"(?:meta\.json|j[678]\.(?:csv|raw|rhc))"
+FILE = r"(?:meta\.json|(?:j[678]|csi[013])\.(?:csv|raw|rhc))"
 CHUNK = 2 * 1024**2
 
 

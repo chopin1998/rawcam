@@ -24,7 +24,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def push(sock, cmd):
-    match = re.fullmatch(r"(raw|raw8|view|hevc) (j[678])(?: (\d{3,4}) (\d{3,5})| (\d{1,4})-(\d{1,4}))?", cmd)
+    match = re.fullmatch(r"(raw|raw8|view|hevc) (csi[013])(?: (\d{3,4}) (\d{3,5})| (\d{1,4})-(\d{1,4}))?", cmd)
     if not match:
         return
     mode, camera, height, rate, low, high = match.groups()

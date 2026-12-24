@@ -8,9 +8,9 @@
 #define SONY(id,bus,cif) {id,"IMX585M","imx585 " bus "-001a",cif,NULL,3840,2160,12,5888}
 #define PORT(id,bus,cif) {VEYE(id,bus,cif), SONY(id,bus,cif)}
 static const Slot profiles[SLOT_COUNT][2] = {
-    PORT("j6","5","rkcif-mipi-lvds"),
-    PORT("j7","4","rkcif-mipi-lvds1"),
-    PORT("j8","8","rkcif-mipi-lvds3"),
+    PORT("csi0","5","rkcif-mipi-lvds"),
+    PORT("csi1","4","rkcif-mipi-lvds1"),
+    PORT("csi3","8","rkcif-mipi-lvds3"),
 };
 
 Slot slots[SLOT_COUNT];

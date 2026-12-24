@@ -1,5 +1,7 @@
 """Streaming TCP export of independent NGFF 0.4 time series."""
 
+from .ports import RECORDING_PORTS
+
 import csv
 import hashlib
 import io
@@ -333,7 +335,7 @@ def napari_read(path):
         if not track["written"]:
             continue
         cam = track["camera"].upper()
-        if cam not in ("J6", "J7", "J8"):
+        if cam.lower() not in RECORDING_PORTS:
             raise ValueError("无效通道")
         group = root if "multiscales" in root.attrs else root[cam + ".ome.zarr"]
         frames = group["frames"]

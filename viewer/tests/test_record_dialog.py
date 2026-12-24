@@ -15,7 +15,7 @@ class RecorderPollingTests(unittest.TestCase):
 
     def setUp(self):
         self.owner = QWidget()
-        self.owner.online_ports = ["j6"]
+        self.owner.online_ports = ["csi0"]
         self.owner.record_btn = QPushButton(self.owner)
         self.dialog = RecordDialog(self.owner)
         self.addCleanup(self.owner.close)
@@ -67,7 +67,7 @@ class RecorderPollingTests(unittest.TestCase):
             seconds=10,
             tracks=[
                 dict(
-                    camera="j6",
+                    camera="csi0",
                     fps_limit=120,
                     written=0,
                     frames=0,
@@ -95,7 +95,7 @@ class RecorderPollingTests(unittest.TestCase):
             [
                 dict(
                     id="1700000000-a0xQ9a",
-                    tracks=[dict(camera="j6", written=2, frame_bytes=10)],
+                    tracks=[dict(camera="csi0", written=2, frame_bytes=10)],
                     burst=False,
                     elapsed=1,
                     state="ready",

@@ -1,5 +1,6 @@
-"""Timing and live V4L2 controls for the fixed 3856x2180 SDR pad on MYIR #9."""
+"""Timing and live V4L2 controls for the fixed 3856x2180 SDR pad on RK3576."""
 from contextlib import contextmanager
+from port_names import PORTS
 import fcntl
 import os
 import re
@@ -106,7 +107,7 @@ def editing(lock, op, camera, local_request):
             if op == "shot":
                 raise
             fcntl.flock(guard, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            index = int(camera[1])-6
+            index = PORTS.index(camera)
             reply, _ = local_request(f"record begin585 {index}")
             if not reply.get("ok"):
                 raise RuntimeError(reply.get("error", "Cannot mark settings change"))
@@ -120,7 +121,7 @@ def editing(lock, op, camera, local_request):
 
 def execute(cmd, request, local_request):
     words = cmd.split()
-    camera = words.pop() if words[-1] in ("j6", "j7", "j8") else None
+    camera = words.pop() if words[-1] in PORTS else None
     row = resolve_camera(request, camera)
     camera = row["camera"]
     lock = f"/run/user/{os.getuid()}/rawcam/{camera}.lock"

@@ -5,6 +5,8 @@ from contextlib import closing
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, TimeoutError
 from multiprocessing import get_context
 
+from .ports import RECORDING_PORTS
+
 import csv
 import json
 import os
@@ -39,7 +41,7 @@ def source_names(meta):
     suffix = ".rhc" if meta.get("storage") == "rhc1" else ".raw"
     for track in meta["tracks"]:
         cam = track["camera"]
-        if cam not in ("j6", "j7", "j8"):
+        if cam not in RECORDING_PORTS:
             raise ValueError("无效通道")
         size = (
             track["stored_bytes"]
@@ -368,7 +370,7 @@ def convert(root, ome, czi, progress, cancel, *, native=False):
     for track in meta["tracks"]:
         cam = track["camera"]
         n, w, h, b = (track[k] for k in ("written", "width", "height", "bits"))
-        if cam not in ("j6", "j7", "j8") or (w, h, b) not in (
+        if cam not in RECORDING_PORTS or (w, h, b) not in (
             (1920, 1080, 10),
             (3840, 2160, 12),
         ):

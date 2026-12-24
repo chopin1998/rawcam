@@ -5,8 +5,8 @@
 
 /* Parent and renderer share an anonymous memfd. One single-producer,
  * single-consumer mailbox per camera per output. Request only on demand. */
-enum Layout { J6, J7, J8, SPLIT, PAIR, OFF };
-static const char *const layouts[] = {"j6", "j7", "j8", "split", "pair", "off"};
+enum Layout { CSI0, CSI1, CSI3, SPLIT, PAIR, OFF };
+static const char *const layouts[] = {"csi0", "csi1", "csi3", "split", "pair", "off"};
 enum State { IDLE, WANTED, WRITING, READY };
 typedef struct {
     atomic_int state;

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 import json, os, socket, sys
 if len(sys.argv)<2:
-    sys.exit("Usage: rawcamctl status all | display HDMI-1 split | snap j7 | exposure j6 5000")
+    sys.exit("Usage: rawcamctl status all | display HDMI-1 split | snap csi1 | exposure csi0 5000")
 with socket.socket(socket.AF_UNIX) as s:
     s.settimeout(20)
     s.connect(f"/run/user/{os.getuid()}/rawcam/control")

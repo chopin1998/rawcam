@@ -1,3 +1,4 @@
+from port_names import PORTS
 import json, os, signal, socket, subprocess, time
 from pathlib import Path
 
@@ -54,7 +55,7 @@ try:
                 valid = (data.endswith(b"\n") and b"\0" not in data and len(words) in (2,3)
                          and words[0] in ("display","status","snap","restart","stop","exposure","gain")
                          and ((words[0] in ("status","snap")) == (len(words)==2) or words[0] in ("restart","stop")))
-                binary = (len(words) in (2,3) and words[1] in ("j6","j7","j8")
+                binary = (len(words) in (2,3) and words[1] in PORTS
                           and (words[0],len(words)) in (("view",3),("raw",2))
                           and data.endswith(b"\n") and b"\0" not in data)
                 body = b""

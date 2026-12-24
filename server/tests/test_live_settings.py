@@ -18,20 +18,20 @@ class LiveSettings(unittest.TestCase):
             return {"ok": True}, b""
 
         with tempfile.TemporaryDirectory() as tmp:
-            lock = str(Path(tmp) / "j8.lock")
+            lock = str(Path(tmp) / "csi3.lock")
             with open(lock, "a") as guard:
                 fcntl.flock(guard, fcntl.LOCK_SH)
                 with self.assertRaises(BlockingIOError):
-                    with imx585.editing(lock, "shot", "j8", control):
+                    with imx585.editing(lock, "shot", "csi3", control):
                         self.fail("exclusive shot accepted")
                 with self.assertRaises(ValueError):
-                    with imx585.editing(lock, "timing", "j8", control):
+                    with imx585.editing(lock, "timing", "csi3", control):
                         raise ValueError("partial write")
                 self.assertEqual(calls, ["record begin585 2", "record end585 2"])
-                with imx585.editing(lock, "set585", "j8", control):
+                with imx585.editing(lock, "set585", "csi3", control):
                     self.assertEqual(calls[-1], "record begin585 2")
                 self.assertEqual(calls[-1], "record end585 2")
             calls.clear()
-            with imx585.editing(lock, "timing", "j8", control):
+            with imx585.editing(lock, "timing", "csi3", control):
                 pass
             self.assertFalse(calls)

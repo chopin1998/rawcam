@@ -1,4 +1,4 @@
-"""MYIR RK3576 bench UI. Keep display processing separate from sensor data."""
+"""RK3576 bench UI. Keep display processing separate from sensor data."""
 from __future__ import annotations
 
 import json
@@ -174,7 +174,7 @@ class RKWindow(QMainWindow):
         self.link.lost.connect(self.disconnected)
         self.queue = []
         self.states = {}
-        self.cam = "j6"
+        self.cam = "csi0"
         self.live = False
         self.pixels = self.meta = self.profiles = None
         self.ranges = {}
@@ -182,7 +182,7 @@ class RKWindow(QMainWindow):
         self.rate_start = time.monotonic()
         self.count = 0
         self.make_ui()
-        self.disconnected("使用 TCP 连接板子，默认选择 J6")
+        self.disconnected("使用 TCP 连接板子，默认选择 CSI0")
         self.timer = QTimer(self, interval=10)
         self.timer.timeout.connect(self.pump)
         self.timer.start()
@@ -267,7 +267,7 @@ class RKWindow(QMainWindow):
         side.addWidget(self.freeze)
         line(side, self.resume, self.save)
         side.addStretch()
-        side.addWidget(label("板端显示 · XFCE", "section"))
+        side.addWidget(label("板端显示 · LXQt", "section"))
         self.output = QComboBox()
         self.output.addItems(["HDMI-1","DSI-1"])
         self.layout_box = QComboBox()

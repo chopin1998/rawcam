@@ -8,7 +8,7 @@ from threading import Lock
 
 
 PATH = Path(__file__).resolve().with_name("port-names.tsv")
-PORTS = ("j6", "j7", "j8")
+PORTS = ("csi0", "csi1", "csi3")
 LOCK = Lock()
 
 
@@ -38,8 +38,14 @@ def write(values):
 
 def migrate():
     with LOCK:
-        if not PATH.exists() and PATH.with_suffix(".json").exists():
-            write(names())
+        values = names()
+        changed = not PATH.exists() and PATH.with_suffix(".json").exists()
+        for old, port in zip(("j6", "j7", "j8"), PORTS):
+            if old in values:
+                values.setdefault(port, values.pop(old))
+                changed = True
+        if changed:
+            write(values)
 
 
 def save(changes):

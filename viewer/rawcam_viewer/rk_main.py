@@ -111,7 +111,7 @@ class RKMain(MainWindow):
         super().__init__()
         self.overlay = DiagnosticsOverlay(self.canvas)
         self.diagnostics.toggled.connect(self.reset_overlay)
-        self.cam = "j6"
+        self.cam = "csi0"
         self.rk = self._ctrl = Controller(self)
         self.rk.sensor_received.connect(self._on_sensor_controls_received)
         self.host_edit.setText(self._settings.value("rk3576/address", BOARD).rsplit("@",1)[-1])

@@ -10,16 +10,16 @@ class RKViewerTest(unittest.TestCase):
     def test_ports(self):
         from rawcam_viewer.rk_link import SENSORS
         self.assertEqual(list(SENSORS.items()), [
-            ("j6",(1920,1080,10)), ("j7",(1920,1080,10)), ("j8",(3840,2160,12))])
+            ("csi0",(1920,1080,10)), ("csi1",(1920,1080,10)), ("csi3",(3840,2160,12))])
 
     def test_discover(self):
         from rawcam_viewer.rk_link import SENSORS, update_sensors, sony
         self.addCleanup(SENSORS.update, SENSORS.copy())
         update_sensors([dict(camera=c,model=m,ok=True) for c,m in
                         zip(SENSORS, ("IMX462M","IMX585M","IMX462M"))])
-        self.assertTrue(sony("j7"))
-        self.assertFalse(sony("j8"))
-        self.assertEqual(SENSORS["j8"], (1920,1080,10))
+        self.assertTrue(sony("csi1"))
+        self.assertFalse(sony("csi3"))
+        self.assertEqual(SENSORS["csi3"], (1920,1080,10))
 
     def test_signal(self):
         y = np.arange(2160)
@@ -32,7 +32,7 @@ class RKViewerTest(unittest.TestCase):
         np.testing.assert_allclose(detrend(np.full(1080, 225)), 0, atol=1e-9)
 
     def test_packed_profiles(self):
-        m = dict(camera="j6", bits=10, width=1920, height=1080, codec="h264")
+        m = dict(camera="csi0", bits=10, width=1920, height=1080, codec="h264")
         a = np.arange(3000, dtype="<u2")
         class Frame:
             width, height = 960, 540
@@ -50,7 +50,7 @@ class RKViewerTest(unittest.TestCase):
             unpack(m, compressed[:-2], Decoder())
 
     def test_raw(self):
-        meta = dict(camera="j8", bits=12, width=3840, height=2160, codec="u16le")
+        meta = dict(camera="csi3", bits=12, width=3840, height=2160, codec="u16le")
         a = np.full((2160,3840), 180, "<u2")
         a[-1,-1] = 4095
         pixels, y, x = unpack(meta, a.tobytes(), None)
@@ -69,10 +69,10 @@ class RKViewerTest(unittest.TestCase):
 
         local, peer = socket.socketpair()
         with peer, patch("socket.create_connection", return_value=local):
-            video = Video("localhost", "raw j6")
+            video = Video("localhost", "raw csi0")
             video.start()
             peer.settimeout(3)
-            self.assertEqual(peer.recv(128), b'{"cmd": "raw j6"}\n', video.error)
+            self.assertEqual(peer.recv(128), b'{"cmd": "raw csi0"}\n', video.error)
             payload = bytes(1920*1080*2)
             for seq in (17, 19):
                 header = HEADER_STRUCT.pack(b"RAWC", 1, 3, 1, 1920, 1080, 3840,
@@ -95,7 +95,7 @@ class RKViewerTest(unittest.TestCase):
                         return np.zeros((540,960),np.uint8)
                 return [Frame()]
         d = Decoder()
-        meta = dict(camera="j8", width=3840, height=2160, bits=12, codec="h265",
+        meta = dict(camera="csi3", width=3840, height=2160, bits=12, codec="h265",
                     video_width=960, video_height=540, profiles=12000)
         data = np.arange(6000,dtype="<u2")
         _, rows, cols = unpack(meta, data.tobytes()+b"video", d)
