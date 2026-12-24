@@ -113,7 +113,7 @@ static int receive(Camera *c)
         bool done = c->stop;
         pthread_mutex_unlock(&c->mu);
         if (done) return 0;
-        if (now_ns()-last > 3000000000ULL) return ETIMEDOUT;
+        if (now_ns()-last > (c->still ? 12000000000ULL : 3000000000ULL)) return ETIMEDOUT;
         int rc = poll(&p, 1, 100);
         if (rc < 0 && errno != EINTR) return errno;
         if (rc <= 0) continue;
@@ -147,7 +147,7 @@ static int receive(Camera *c)
                 begin = last;
                 count = st->frames;
             }
-            if (st->frames > CAPTURE_WARMUP) {
+            if (st->frames > (c->still ? 1 : CAPTURE_WARMUP)) {
                 frame.data = (const uint8_t *)map.addr + plane.data_offset;
                 frame.info = st->last;
                 frame.received_ns = last;
@@ -160,7 +160,7 @@ static int receive(Camera *c)
             }
         }
         pthread_mutex_unlock(&c->mu);
-        if (frame.data) dispatch_frame(&frame);
+        if (frame.data && !c->still) dispatch_frame(&frame);
         if (xio(c->fd, VIDIOC_QBUF, &b)) return errno;
     }
 }
@@ -240,7 +240,7 @@ int camera_start(Camera *c, const Slot *slot, int exposure_us)
     return camera_start_limit(c,slot,exposure_us,0);
 }
 
-int camera_start_limit(Camera *c, const Slot *slot, int exposure_us, int fps)
+static int start_capture(Camera *c, const Slot *slot, int exposure_us, int fps, void *packed)
 {
     *c = (Camera){.limit_fps=fps,.slot=slot, .fd=-1, .sensor=-1};
     pthread_mutex_init(&c->mu, NULL);
@@ -254,10 +254,22 @@ int camera_start_limit(Camera *c, const Slot *slot, int exposure_us, int fps)
         (c->sensor = open(c->subdev, O_RDWR|O_CLOEXEC)) < 0)
         return errno;
     c->requested_us = exposure_us;
-    int rc = sensor_prepare_rate(c);
+    c->still = packed != NULL;
+    c->pending = packed;
+    int rc = c->still ? 0 : sensor_prepare_rate(c);
     if (rc) return rc;
     if (configure(c)) return errno;
     rc = pthread_create(&c->thread, NULL, worker, c);
     c->started = !rc;
     return rc;
+}
+
+int camera_start_limit(Camera *c, const Slot *slot, int us, int fps)
+{
+    return start_capture(c, slot, us, fps, NULL);
+}
+
+int camera_start_still(Camera *c, const Slot *slot, int us, void *packed)
+{
+    return start_capture(c, slot, us, 0, packed);
 }

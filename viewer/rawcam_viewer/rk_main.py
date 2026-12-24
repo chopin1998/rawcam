@@ -327,9 +327,10 @@ class RKMain(MainWindow):
         self.status_lbl.setText(msg)
 
     def _trigger_long_shot(self):
-        if not self.online or not sony(self.cam) or self.taking:
+        if not self.online or self.saving or self.taking:
             return
         self.taking = True
+        self.save_btn.setEnabled(False)
         self.selector.setEnabled(False)
         self.long_shot_btn.setEnabled(False)
         self.long_shot_lbl.setText("Integrating…")
@@ -338,7 +339,7 @@ class RKMain(MainWindow):
     def _save_current_frame(self, **kwargs):
         if self._showing_still:
             return super()._save_current_frame()
-        if self.online and not self.saving:
+        if self.online and not self.saving and not self.taking:
             self.saving = True
             self.selector.setEnabled(False)
             self.save_btn.setEnabled(False)
@@ -366,7 +367,7 @@ class RKMain(MainWindow):
                   target_gain_db=gain, actual_gain_db=gain,target_fps=fps,
                   sensor_max_fps=maximum, effective_fps=row.get("effective_fps",min(fps,1e6/max(1,actual))),
                   measured_fps=row["fps"], min_exposure_us=21 if is_585 else 1,
-                  max_exposure_us=2000000 if is_585 else 500000, max_gain_db=72,
+                  max_exposure_us=2000000 if is_585 else 7600000, max_gain_db=72,
                   min_gain_db=self.sensor.get("gain_code",{}).get("min",0)*.3,
                   fps_clamped_by_exposure=is_585 and (row.get("effective_fps",fps)<fps or actual*fps>1001000),
                   stream_mode=self.rk.mode,available_stream_modes=modes(c),
@@ -380,8 +381,9 @@ class RKMain(MainWindow):
         self.sync = False
         self.fps_spin.setEnabled(is_585)
         self.fps_slider.setEnabled(is_585)
-        self.long_shot_btn.setEnabled(is_585 and not self.taking)
-        self.save_btn.setEnabled(not self.saving)
+        self.long_shot_btn.setText(f"Single Shot ({bits}-bit)")
+        self.long_shot_btn.setEnabled(not self.taking and not self.saving)
+        self.save_btn.setEnabled(not self.saving and not self.taking)
         self.bad_pixels_btn.setEnabled(True)
 
     def receive(self,cmd,meta,frame):
@@ -411,7 +413,7 @@ class RKMain(MainWindow):
             self.saving = self.taking = False
             self.selector.setEnabled(True)
             self.sync = True
-            self.long_shot_btn.setEnabled(sony(self.cam))
+            self.long_shot_btn.setEnabled(self.online)
             self.save_btn.setEnabled(True)
             self.poll_at = 0
             return
@@ -462,6 +464,7 @@ class RKMain(MainWindow):
         if cmd.startswith("shot "):
             self.taking = False
             self.selector.setEnabled(True)
+            self.save_btn.setEnabled(True)
             self._on_long_shot_done(packet)
         elif self.saving and cmd.startswith("raw ") and "status all" not in self.rk.queue:
             self.selector.setEnabled(True)

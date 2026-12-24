@@ -35,3 +35,19 @@ class LiveSettings(unittest.TestCase):
             with imx585.editing(lock, "timing", "csi3", control):
                 pass
             self.assertFalse(calls)
+
+
+class VeyeStill(unittest.TestCase):
+    def test_shot_uses_selected_port_and_waits_for_raw(self):
+        from unittest.mock import patch, call
+        import viewer
+
+        status = {"cameras": [{"model": "IMX462M", "camera": "csi1"}]}
+        frame = ({"ok": True, "shot_us": 7600000, "bits": 10}, b"pixels")
+        replies = [(status, b""), ({"ok": True}, b""),
+                   ({"ok": True, "pending": True}, b""), frame]
+        with patch.object(viewer, "local_request", side_effect=replies) as request:
+            self.assertEqual(viewer.request("shot 7600000 10.0 csi1"), frame)
+            self.assertEqual(request.call_args_list, [
+                call("status all"), call("still csi1 7600000,100"),
+                call("collect csi1"), call("collect csi1")])

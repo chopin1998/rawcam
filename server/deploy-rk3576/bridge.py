@@ -56,14 +56,14 @@ try:
                          and words[0] in ("display","status","snap","restart","stop","exposure","gain")
                          and ((words[0] in ("status","snap")) == (len(words)==2) or words[0] in ("restart","stop")))
                 binary = (len(words) in (2,3) and words[1] in PORTS
-                          and (words[0],len(words)) in (("view",3),("raw",2))
+                          and (words[0],len(words)) in (("view",3),("raw",2),("collect",2))
                           and data.endswith(b"\n") and b"\0" not in data)
                 body = b""
                 if words[:1] == ["record"] and data.endswith(b"\n") and b"\0" not in data:
                     valid = True
-                if valid or binary:
+                if valid or binary or (len(words)==3 and words[0]=="still" and words[1] in PORTS):
                     reply = ask(cmd)
-                    if binary and reply[0].get("ok"):
+                    if binary and reply[0].get("ok") and not reply[0].get("pending"):
                         size = reply[0]["bytes"]
                         if not 0 < size <= 3840*2160*2:
                             raise RuntimeError("invalid frame length")

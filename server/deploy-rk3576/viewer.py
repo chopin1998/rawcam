@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import zlib
+import time
 from pathlib import Path
 
 CONTROL = Path(f"/run/user/{os.getuid()}/rawcam/control")
@@ -32,6 +33,20 @@ def request(cmd):
         return {"ok": True, "outputs": display_outputs()}, b""
 
     if re.fullmatch(r"(?:sensor|set585 [a-z_]+ [0-9]+|(?:shot|timing) [0-9.]+ [0-9.]+)(?: csi[013])?",cmd):
+        words = cmd.split()
+        if words[0] == "shot" and len(words) == 4:
+            cam = words[-1]
+            rows = local_request("status all")[0]["cameras"]
+            if any(r.get("model") == "IMX462M" and r["camera"] == cam for r in rows):
+                us, gain = int(words[1]), round(float(words[2])*10)
+                meta, body = local_request(f"still {cam} {us},{gain}")
+                if not meta.get("ok"):
+                    return meta, body
+                while True:
+                    time.sleep(.1)
+                    meta, body = local_request(f"collect {cam}")
+                    if not meta.get("pending"):
+                        return meta, body
         import imx585
         return imx585.execute(cmd, request, local_request)
     if not VALID.fullmatch(cmd):

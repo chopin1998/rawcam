@@ -1,3 +1,4 @@
+#include "i2c_ctrl.h"
 #include "feed.h"
 #include "recorder.h"
 #include "view.h"
@@ -146,6 +147,128 @@ static int set_veye_exposure(int i, double value, int *code)
     return rc;
 }
 
+/* Only the control loop owns this state. Keep servicing the other cameras
+ * while the capture worker skips the first frame and copies the second. */
+static struct {
+    int index, resume_us, us, gain;
+    time_t deadline;
+    I2cCtrl bus;
+    uint32_t rate, exposure, manual_gain, exp_mode, gain_mode;
+    uint8_t *packed;
+} still = {.index=-1};
+
+static time_t monotonic_seconds(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
+}
+
+static int restore_live(void)
+{
+    int i = still.index;
+    camera_stop(&cameras[i]);
+    I2cCtrl *b = &still.bus;
+    bool ok = i2c_ctrl_write_u32(b, REG_ME_TIME, still.exposure);
+    usleep(10000);
+    ok &= i2c_ctrl_write_u32(b, REG_FRAMERATE, still.rate);
+    ok &= i2c_ctrl_write_u32(b, REG_MANUAL_GAIN, still.manual_gain);
+    ok &= i2c_ctrl_write_u32(b, REG_GAIN_MODE, still.gain_mode);
+    ok &= i2c_ctrl_write_u32(b, REG_EXPOSURE_MODE, still.exp_mode);
+    usleep(20000);
+    i2c_ctrl_close(b);
+    pthread_mutex_destroy(&b->mu);
+    free(still.packed);
+    still.index = -1;
+    start_at(i, still.resume_us);
+    return unavailable[i] ? unavailable[i] : ok ? 0 : EIO;
+}
+
+static int begin_still(int i, int us, int gain)
+{
+    if (!slots[i].bus || us < 500000 || us > 7600000 || gain < 0 || gain > 720)
+        return ERANGE;
+    Camera *c = &cameras[i];
+    if (!c->requested_us) return ENODATA;
+    still.packed = malloc(slots[i].stride * slots[i].height);
+    if (!still.packed) return ENOMEM;
+    I2cCtrl *b = &still.bus;
+    i2c_ctrl_init(b);
+    if (!i2c_ctrl_open(b, slots[i].bus, 0x3b) ||
+        !i2c_ctrl_read_u32(b, REG_ME_TIME, &still.exposure) ||
+        !i2c_ctrl_read_u32(b, REG_MANUAL_GAIN, &still.manual_gain) ||
+        !i2c_ctrl_read_u32(b, REG_GAIN_MODE, &still.gain_mode) ||
+        !i2c_ctrl_read_u32(b, REG_EXPOSURE_MODE, &still.exp_mode)) {
+        free(still.packed);
+        i2c_ctrl_close(b);
+        pthread_mutex_destroy(&b->mu);
+        return EIO;
+    }
+    still.resume_us = c->requested_us;
+    still.rate = c->original_fps * 100;
+    still.index = i;
+    still.us = us;
+    still.gain = gain;
+    camera_stop(c);
+    // V4L2 only accepts integer fps. Set the stopped module in 0.01 fps units.
+    unsigned rate = 98000000u / us;
+    if (rate < 13) rate = 13;
+    bool ok = i2c_ctrl_write_u32(b, REG_EXPOSURE_MODE, 2) &&
+              i2c_ctrl_write_u32(b, REG_GAIN_MODE, 2) &&
+              i2c_ctrl_write_u32(b, REG_FRAMERATE, rate);
+    usleep(20000);
+    ok = ok && i2c_ctrl_write_u32(b, REG_ME_TIME, us) &&
+               i2c_ctrl_write_u32(b, REG_MANUAL_GAIN, gain);
+    usleep(20000);
+    uint32_t actual;
+    ok = ok && i2c_ctrl_read_u32(b, REG_FRAMERATE, &actual) && actual == rate;
+    // Always initialize the Camera before restore_live calls camera_stop.
+    int rc = camera_start_still(c, &slots[i], us, still.packed);
+    if (!ok || rc) {
+        int restore = restore_live();
+        return restore ? restore : rc ? rc : EIO;
+    }
+    still.deadline = monotonic_seconds() + 25;
+    return 0;
+}
+
+static void collect_still(int i)
+{
+    Camera *c = &cameras[i];
+    const Slot *s = &slots[i];
+    Stats st = camera_stats(c);
+    if (!st.failure && st.frames < 2) {
+        puts("{\"ok\":true,\"pending\":true}");
+        return;
+    }
+    FrameInfo info;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    int rc = camera_wait(c, &info, &now);
+    int exp=0, gain=0;
+    double unit;
+    if (!rc) rc = sensor_read(c, &exp, &gain, &unit);
+    if (!rc && (abs(exp-still.us)>100 || gain!=still.gain)) rc = ERANGE;
+    size_t size = s->width*s->height*2;
+    uint16_t *out = rc ? NULL : malloc(size);
+    if (!rc && !out) rc = ENOMEM;
+    if (!rc)
+        for (unsigned y=0; y<s->height; ++y)
+            unpack_row(still.packed+y*s->stride,out+y*s->width,s->width,s->bits);
+    int restore = restore_live();
+    if (restore) puts("{\"ok\":false,\"error\":\"Failed to restore live camera\"}");
+    else if (rc) result(s,rc);
+    else {
+        printf("{\"camera\":\"%s\",\"ok\":true,\"width\":%u,\"height\":%u,"
+               "\"bits\":%u,\"sequence\":%u,\"timestamp_ns\":%llu,\"bytes\":%zu,"
+               "\"shot_us\":%d,\"shot_gain\":%.1f}\n",s->id,s->width,s->height,
+               s->bits,info.seq,(unsigned long long)info.timestamp_ns,size,exp,gain/10.);
+        fwrite(out,1,size,stdout);
+        fflush(stdout);
+    }
+    free(out);
+}
+
 static void command(char *line)
 {
     char op[16], id[48], number[48], extra;
@@ -153,6 +276,10 @@ static void command(char *line)
     if (n == 1 && !strcmp(op,"quit")) { exiting = 1; return; }
     if (n < 2) goto bad;
     if (!strcmp(op, "record")) {
+        if (still.index >= 0 && strcmp(line,"record status\n")) {
+            puts("{\"ok\":false,\"error\":\"still in progress\"}");
+            return;
+        }
         record_command(line, cameras, unavailable);
         return;
     }
@@ -171,7 +298,19 @@ static void command(char *line)
         if (i == SLOT_COUNT) goto bad;
         end = i+1;
     }
-    if (n == 2 && !strcmp(op,"status")) {
+    if (n == 2 && !strcmp(op,"collect") && i == still.index) {
+        collect_still(i);
+        return;
+    }
+    if (still.index >= 0 && (i == still.index || end-i > 1 || !strcmp(op,"still")) && strcmp(op,"status")) {
+        for (; i<end; ++i) result(&slots[i], EBUSY);
+        return;
+    }
+    if (n == 3 && end-i == 1 && !strcmp(op,"still")) {
+        int us, gain;
+        if (sscanf(number,"%8d,%4d%c",&us,&gain,&extra)!=2) goto bad;
+        result(slots+i, unavailable[i] ? unavailable[i] : begin_still(i,us,gain));
+    } else if (n == 2 && !strcmp(op,"status")) {
         for (; i<end; ++i) status(i);
     } else if (end-i == 1 && ((n == 2 && !strcmp(op,"raw")) || (n == 3 && !strcmp(op,"view")))) {
         if (unavailable[i]) result(slots+i,unavailable[i]);
@@ -221,6 +360,8 @@ int main(void)
     setvbuf(stdin, NULL, _IONBF, 0);
     struct pollfd input = {.fd=STDIN_FILENO,.events=POLLIN};
     while (!exiting) {
+        if (still.index >= 0 && monotonic_seconds() >= still.deadline && restore_live())
+            fprintf(stderr,"still timeout: live restore failed\n");
         preview_reap();
         record_tick(false);
         int rc = poll(&input, 1, recording() ? 20 : 500);
@@ -234,6 +375,7 @@ int main(void)
         } else command(line);
         if (ferror(stdout)) break;
     }
+    if (still.index >= 0) restore_live();
     record_tick(true);
     feed_stop();
     preview_shutdown();

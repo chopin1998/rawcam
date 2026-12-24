@@ -53,7 +53,7 @@ typedef struct {
     bool restore_fps;
     unsigned count;
     Buffer buffers[NBUF];
-    bool streaming, started;
+    bool streaming, started, still;
     pthread_t thread;
     pthread_mutex_t mu;
     pthread_cond_t ready;
@@ -70,6 +70,7 @@ static inline int xio(int fd, unsigned long op, void *arg)
     return rc;
 }
 
+int camera_start_still(Camera *, const Slot *, int us, void *packed);
 int camera_start_limit(Camera *, const Slot *, int us, int fps);
 int camera_start(Camera *c, const Slot *slot, int exposure_us);
 void camera_stop(Camera *c);
