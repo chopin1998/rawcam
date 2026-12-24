@@ -2,6 +2,8 @@
 
 rawcam 是一套支持桌面客户端（C/S）和 Web 浏览器免客户端访问（B/S）的 MIPI RAW 相机采集软件。服务端 `rawcamd` 跑在单板机上，负责采集图像、硬件编码预览和控制相机；既可以通过 Linux 桌面端或命令行连接控制，也可以通过板上的轻量 Web 网关直接用浏览器看实时压缩流、调曝光与增益，并抓拍保存 10/12-bit 无损原图。
 
+[下载 Rawcam CZI 读取器与 napari 安装说明](downloads/napari/README.md)
+
 ## 亮点
 
 1. **三块板共用一个客户端。** 树莓派 5 的 TC-IMX585 使用 RP1-CFE 采集全幅黑白 RAW12。 树莓派 4B 用 Broadcom VPU 硬编 H.264，ROCK Pi 4C 用 Hantro VPU 硬编 MJPEG。客户端连接后自动识别板子和相机，操作方式一样。
